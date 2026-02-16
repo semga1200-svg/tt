@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🌍 Глобальный мессенджер с @kays</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #0b0b2b 0%, #1a1a3a 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        /* Экран входа */
+        #login-screen {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 40px;
+            border-radius: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            width: 100%;
+            max-width: 450px;
+            backdrop-filter: blur(10px);
+            animation: slideUp 0.5s ease;
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        #login-screen h1 {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-size: 36px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            font-size: 16px;
+            transition: 0.3s;
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .login-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        .login-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+        }
+
+        #login-error {
+            color: #e74c3c;
+            margin-top: 15px;
+            text-align: center;
+            font-size: 14px;
+        }
+
+        .info-text {
+            text-align: center;
+            margin-top: 20px;
+            color: #666;
+            font-size: 14px;
+        }
+
+        /* Основной чат */
+        #chat-screen {
+            display: none;
+            width: 1300px;
+            max-width: 100%;
+            height: 90vh;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            overflow: hidden;
+            backdrop-filter: blur(10px);
+            grid-template-columns: 1fr 320px;
+        }
+
+        /* Левая панель - чат */
+        #chat-panel {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            border-right: 1px solid rgba(0,0,0,0.1);
+        }
+
+        #chat-header {
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+
+        #chat-header h2 {
+            margin-bottom: 5px;
+        }
+
+        #chat-header #current-user {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        #messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .message {
+            max-width: 70%;
+            padding: 12px 18px;
+            border-radius: 20px;
+            background: #f0f0f0;
+            align-self: flex-start;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .message.own {
+            align-self: flex-end;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+
+        .message.kays-message {
+            background: linear-gradient(45deg, #ff0000, #ff7f00, #ffff00, #00ff00, #0000ff, #4b0082, #8f00ff);
+            background-size: 400% 400%;
+            animation: rainbow 5s ease infinite;
+            color: white;
+            text-shadow: 0 0 5px rgba(0,0,0,0.5);
+        }
+
+        @keyframes rainbow {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .message-header {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-bottom: 5px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .verified-badge {
+            background: #1d9bf0;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 12px;
+            font-size: 11px;
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+        }
+
+        .message-text {
+            word-wrap: break-word;
+        }
+
+        .message-time {
+            font-size: 10px;
+            opacity: 0.7;
+            margin-top: 5px;
+            text-align: right;
+        }
+
+        /* Поле ввода */
+        #input-area {
+            padding: 20px;
+            background: #f8f9fa;
+            display: flex;
+            gap: 10px;
+        }
+
+        #message-input {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 25px;
+            font-size: 14px;
+            outline: none;
+            transition: 0.3s;
+        }
+
+        #message-input:focus {
+            border-color: #667eea;
+        }
+
+        #send-btn {
+            padding: 12px 25px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        #send-btn:hover {
+            transform: scale(1.05);
+        }
+
+        /* Правая панель */
+        #right-panel {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            background: #f8f9fa;
+        }
+
+        #user-search {
+            padding: 20px;
+            border-bottom: 1px solid #dee2e6;
+        }
+
+        #user-search h3 {
+            margin-bottom: 10px;
+            color: #333;
+        }
+
+        #search-input {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+
+        #search-results {
+            max-height: 150px;
+            overflow-y: auto;
+            background: white;
+            border-radius: 10px;
+            padding: 10px;
+        }
+
+        .search-item {
+            padding: 8px;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .search-item:hover {
+            background: #f0f0f0;
+        }
+
+        .search-item.kays {
+            background: linear-gradient(45deg, #ff0000, #ff7f00, #ffff00, #00ff00, #0000ff, #4b0082, #8f00ff);
+            background-size: 400% 400%;
+            animation: rainbow 5s ease infinite;
+            color: white;
+            font-weight: bold;
+            border-radius: 5px;
+        }
+
+        /* GIF панель */
+        #gif-panel {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        #gif-panel h3 {
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        .gif-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+
+        .gift-item {
+            background: white;
+            border-radius: 10px;
+            padding: 10px;
+            text-align: center;
+            cursor: pointer;
+            transition: 0.3s;
+            border: 2px solid transparent;
+        }
+
+        .gift-item:hover {
+            transform: scale(1.05);
+            border-color: #667eea;
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.3);
+        }
+
+        .gift-item img {
+            width: 100%;
+            height: 100px;
+            object-fit: cover;
+            border-radius: 8px;
+            margin-bottom: 5px;
+        }
+
+        .gift-item span {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .kays-only-badge {
+            background: #ffd700;
+            color: #333;
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-bottom: 10px;
+            display: inline-block;
+        }
+
+        .gift-disabled {
+            opacity: 0.5;
+            pointer-events: none;
+            filter: grayscale(100%);
+        }
+
+        .system-message {
+            text-align: center;
+            color: #666;
+            font-style: italic;
+            margin: 10px 0;
+            font-size: 12px;
+        }
+
+        .system-message.special {
+            background: linear-gradient(45deg, #ff0000, #ff7f00, #ffff00, #00ff00, #0000ff, #4b0082, #8f00ff);
+            background-size: 400% 400%;
+            animation: rainbow 5s ease infinite;
+            color: white;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <!-- Экран входа -->
+    <div id="login-screen">
+        <h1>🌍 Глобальный чат</h1>
+        <div class="input-group">
+            <label>👤 Ваш никнейм</label>
+            <input type="text" id="username-input" placeholder="Например: @kays" maxlength="30">
+        </div>
+        <button class="login-btn" onclick="register()">Войти в чат</button>
+        <div id="login-error"></div>
+        <div class="info-text">
+            ✨ @kays - радужный ник и синяя галочка<br>
+            🎁 Только @kays может дарить подарки
+        </div>
+    </div>
+
+    <!-- Экран чата -->
+    <div id="chat-screen">
+        <!-- Левая панель -->
+        <div id="chat-panel">
+            <div id="chat-header">
+                <h2>🌍 Глобальный чат</h2>
+                <div id="current-user"></div>
+            </div>
+            <div id="messages"></div>
+            <div id="input-area">
+                <input type="text" id="message-input" placeholder="Введите сообщение..." onkeypress="if(event.key==='Enter') sendMessage()">
+                <button id="send-btn" onclick="sendMessage()">Отправить</button>
+            </div>
+        </div>
+
+        <!-- Правая панель -->
+        <div id="right-panel">
+            <!-- Поиск пользователей -->
+            <div id="user-search">
+                <h3>🔍 Поиск пользователей</h3>
+                <input type="text" id="search-input" placeholder="Введите ник..." oninput="searchUsers()">
+                <div id="search-results"></div>
+            </div>
+
+            <!-- GIF подарки -->
+            <div id="gif-panel">
+                <h3>🎁 GIF Подарки</h3>
+                <div id="kays-only-message" class="kays-only-badge" style="display: none;">
+                    ✨ Вы можете дарить подарки!
+                </div>
+                <div id="non-kays-message" class="kays-only-badge" style="background: #ccc; display: none;">
+                    ❌ Только @kays дарит подарки
+                </div>
+                <div class="gif-grid" id="gif-grid">
+                    <!-- GIF будут добавлены через JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io(window.location.origin, {
+            transports: ['websocket', 'polling']
+        });
+        
+        let currentUser = null;
+        let allUsers = [];
+
+        // Список GIF подарков
+        const gifts = [
+            { name: '🎈 Воздушный шар', emoji: '🎈', color: '#ff6b6b' },
+            { name: '🎂 Торт', emoji: '🎂', color: '#4ecdc4' },
+            { name: '🎮 Игровая приставка', emoji: '🎮', color: '#45b7d1' },
+            { name: '💐 Цветы', emoji: '💐', color: '#96ceb4' },
+            { name: '🧸 Мишка', emoji: '🧸', color: '#ffcc5c' },
+            { name: '👑 Корона', emoji: '👑', color: '#ff6f69' },
+            { name: '⭐ Звезда', emoji: '⭐', color: '#ffd700' },
+            { name: '🌈 Радуга', emoji: '🌈', color: '#663399' }
+        ];
+
+        // Загружаем GIF в сетку
+        function loadGifts() {
+            const grid = document.getElementById('gif-grid');
+            grid.innerHTML = '';
+            
+            gifts.forEach(gift => {
+                const item = document.createElement('div');
+                item.className = 'gift-item';
+                item.onclick = () => sendGift(gift.name);
+                
+                item.innerHTML = `
+                    <div style="width: 100%; height: 100px; background: ${gift.color}; display: flex; align-items: center; justify-content: center; font-size: 40px; border-radius: 8px;">
+                        ${gift.emoji}
+                    </div>
+                    <span>${gift.name}</span>
+                `;
+                
+                grid.appendChild(item);
+            });
+        }
+
+        // Регистрация
+        function register() {
+            const username = document.getElementById('username-input').value.trim();
+            
+            if (!username) {
+                showError('Введите никнейм');
+                return;
+            }
+            
+            if (username.length > 30) {
+                showError('Слишком длинный ник');
+                return;
+            }
+
+            socket.emit('register user', username);
+        }
+
+        // Отправка сообщения
+        function sendMessage() {
+            const input = document.getElementById('message-input');
+            const text = input.value.trim();
+            
+            if (text && currentUser) {
+                socket.emit('chat message', { text });
+                input.value = '';
+            }
+        }
+
+        // Отправка подарка
+        function sendGift(giftName) {
+            if (currentUser && currentUser.isKays) {
+                socket.emit('send gift', { gif: giftName });
+            } else {
+                alert('❌ Только @kays может отправлять подарки!');
+            }
+        }
+
+        // Поиск пользователей
+        function searchUsers() {
+            const term = document.getElementById('search-input').value;
+            if (term.length > 0) {
+                socket.emit('search users', term);
+            } else {
+                document.getElementById('search-results').innerHTML = '';
+            }
+        }
+
+        // Показать сообщение в чате
+        function addMessage(msg) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            
+            let messageClass = 'message';
+            if (msg.username === currentUser?.username) {
+                messageClass += ' own';
+            }
+            if (msg.isKays) {
+                messageClass += ' kays-message';
+            }
+            
+            messageDiv.className = messageClass;
+            
+            const verifiedBadge = msg.isKays ? 
+                '<span class="verified-badge">✓ Верифицирован</span>' : '';
+            
+            messageDiv.innerHTML = `
+                <div class="message-header">
+                    <span>${msg.username}</span>
+                    ${verifiedBadge}
+                </div>
+                <div class="message-text">${msg.text}</div>
+                <div class="message-time">${msg.timestamp || new Date().toLocaleTimeString()}</div>
+            `;
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function showError(text) {
+            document.getElementById('login-error').textContent = text;
+        }
+
+        // Socket события
+        socket.on('welcome', (data) => {
+            console.log('Подключено к серверу:', data);
+        });
+
+        socket.on('registration success', (userData) => {
+            currentUser = userData;
+            
+            // Скрываем экран входа, показываем чат
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('chat-screen').style.display = 'grid';
+            
+            document.getElementById('current-user').innerHTML = `
+                Вы вошли как: <strong>${userData.username}</strong> 
+                ${userData.isKays ? '<span style="color: #ffd700;">✨ (Раздатчик подарков)</span>' : ''}
+            `;
+
+            // Обновляем доступ к GIF
+            const kaysMsg = document.getElementById('kays-only-message');
+            const nonKaysMsg = document.getElementById('non-kays-message');
+            
+            if (userData.isKays) {
+                kaysMsg.style.display = 'inline-block';
+                nonKaysMsg.style.display = 'none';
+            } else {
+                kaysMsg.style.display = 'none';
+                nonKaysMsg.style.display = 'inline-block';
+            }
+
+            // Добавляем приветственное сообщение
+            if (userData.isKays) {
+                addMessage({
+                    username: 'Система',
+                    text: '✨ Добро пожаловать, @kays! Вы можете дарить подарки всем пользователям! ✨',
+                    timestamp: new Date().toLocaleTimeString()
+                });
+            }
+        });
+
+        socket.on('registration error', (error) => {
+            showError(error);
+        });
+
+        socket.on('chat message', (msg) => {
+            addMessage(msg);
+        });
+
+        socket.on('system message', (msg) => {
+            const messagesDiv = document.getElementById('messages');
+            const systemDiv = document.createElement('div');
+            systemDiv.className = `system-message ${msg.type === 'special' ? 'special' : ''}`;
+            systemDiv.textContent = msg.text;
+            messagesDiv.appendChild(systemDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        });
+
+        socket.on('update user list', (users) => {
+            allUsers = users;
+        });
+
+        socket.on('search results', (results) => {
+            const resultsDiv = document.getElementById('search-results');
+            resultsDiv.innerHTML = '';
+            
+            results.forEach(username => {
+                const item = document.createElement('div');
+                item.className = `search-item ${username === 'kays' ? 'kays' : ''}`;
+                item.textContent = username === 'kays' ? '👑 @kays (верифицирован)' : username;
+                resultsDiv.appendChild(item);
+            });
+        });
+
+        socket.on('gift error', (error) => {
+            alert(error);
+        });
+
+        socket.on('gift sent', (data) => {
+            if (data.success) {
+                addMessage({
+                    username: 'Система',
+                    text: `✅ Подарок "${data.gift}" отправлен всем!`,
+                    timestamp: new Date().toLocaleTimeString()
+                });
+            }
+        });
+
+        // Инициализация
+        loadGifts();
+
+        // Проверка подключения
+        socket.on('connect_error', (error) => {
+            console.error('Ошибка подключения:', error);
+            showError('Ошибка подключения к серверу. Проверьте соединение.');
+        });
+    </script>
+</body>
+</html>
